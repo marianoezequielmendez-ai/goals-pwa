@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Goals — Panel de Enfoque</title>
+  <meta name="description" content="Panel personal de enfoque, cascada de objetivos y Rueda de la Vida 100% offline.">
+
+  <!-- PWA & iOS Safari Standalone -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#0A0A0B" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Goals">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+
+  <!-- Carga de tema sin parpadeo antes del primer pintado -->
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('goals_theme_v1');
+        if (theme !== 'light' && theme !== 'dark') {
+          var raw = localStorage.getItem('goals_panel_state_v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark')) {
+              theme = parsed.theme;
+            }
+          }
+        }
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        var metaTheme = document.getElementById('meta-theme-color');
+        if (metaTheme) {
+          metaTheme.setAttribute('content', theme === 'light' ? '#F4F5F7' : '#0A0A0B');
+        }
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra Superior -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <button type="button" id="logo-btn" class="logo-btn" aria-label="Volver al resumen General">
+            <span class="logo-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 20.66 7 20.66 17 12 22 3.34 17 3.34 7 12 2"></polygon>
+                <polygon points="12 6 17.2 9 17.2 15 12 18 6.8 15 6.8 9 12 6" fill="currentColor" fill-opacity="0.2"></polygon>
+                <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+              </svg>
+            </span>
+            <span class="logo-text">Goals</span>
+          </button>
+          <span id="current-date" class="current-date" aria-live="polite"></span>
+        </div>
+
+        <div class="topbar-controls">
+          <span id="save-status" class="save-status" role="status" aria-live="polite">Guardado</span>
+
+          <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Cambiar tema" title="Cambiar tema">
+            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <button type="button" id="history-btn" class="icon-btn" aria-label="Historial de áreas y puntuaciones" title="Historial">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M12 7v5l4 2"></path>
+            </svg>
+            <span class="btn-label-desktop">Historial</span>
+          </button>
+
+          <button type="button" id="settings-btn" class="icon-btn" aria-label="Configuración y respaldo" title="Configuración y respaldo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs dinámicos -->
+      <nav class="tabs-bar" aria-label="Navegación por áreas">
+        <div id="tabs-list" class="tabs-list" role="tablist"></div>
+      </nav>
+    </header>
+
+    <!-- Selector segmentado móvil (Objetivos vs Rueda de la Vida) -->
+    <div class="mobile-segment-wrap">
+      <div class="mobile-segment" role="tablist" aria-label="Vista móvil">
+        <button type="button" class="segment-btn active" data-mobile-pane="goals" role="tab" aria-selected="true">Objetivos</button>
+        <button type="button" class="segment-btn" data-mobile-pane="wheel" role="tab" aria-selected="false">Rueda de la Vida</button>
+      </div>
+    </div>
+
+    <!-- Contenido Principal (2 columnas en escritorio, segmentado en móvil) -->
+    <main class="main-grid" id="main-grid" data-active-pane="goals">
+      <section id="goals-pane" class="pane goals-pane" aria-label="Panel de objetivos"></section>
+      <aside id="wheel-pane" class="pane wheel-pane" aria-label="Rueda de la Vida"></aside>
+    </main>
+  </div>
+
+  <!-- Modal de Historial -->
+  <div id="history-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="history-modal-title">Historial de Áreas y Puntuaciones</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close-modal="history-modal" aria-label="Cerrar historial">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <span id="history-count" class="muted-text">0 registros</span>
+        <button type="button" id="clear-history-btn" class="btn-danger-ghost">Vaciar historial</button>
+      </div>
+      <div id="history-list" class="modal-body history-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal de Configuración y Respaldo -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">Configuración y Respaldo</h2>
+        <button type="button" class="icon-btn modal-close-btn" data-close-modal="settings-modal" aria-label="Cerrar configuración">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="settings-section">
+          <h3>Respaldo de datos (.json)</h3>
+          <p class="muted-text">Exporta todas tus áreas, metas, fecha de trimestre, tema e historial en un archivo local o restaura un respaldo previo.</p>
+          <div class="settings-actions">
+            <button type="button" id="export-json-btn" class="btn-primary">Exportar respaldo (.json)</button>
+            <label class="btn-secondary file-input-label">
+              Importar respaldo (.json)
+              <input type="file" id="import-json-input" accept=".json,application/json" hidden>
+            </label>
+          </div>
+          <p id="import-feedback" class="feedback-msg hidden" role="alert"></p>
+        </div>
+
+        <div class="settings-section">
+          <h3>Apariencia</h3>
+          <div class="settings-row">
+            <span>Tema de la aplicación</span>
+            <button type="button" id="settings-theme-btn" class="btn-secondary">Cambiar tema</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>Estado Offline (PWA)</h3>
+          <p class="muted-text" id="pwa-status-text">Almacenamiento 100% local en este dispositivo. Funciona sin conexión.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
