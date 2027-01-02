@@ -1,4 +1,4 @@
-const CACHE_NAME = 'goals-panel-v2';
+const CACHE_NAME = 'goals-panel-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
