@@ -4,11 +4,23 @@ import {
   getQuarterInfo,
   formatRelativeScoreChange,
   formatDateTime,
-  getLocalDateKey
+  getLocalDateKey,
+  getPeriodKey,
+  getPeriodShortName,
+  formatPeriodKeyLabel
 } from './dates.js';
 import { getDailyQuote } from './quotes.js';
 import { renderWheelSVG, getAverageScore } from './wheel.js';
-import { uid, createArea, addHistoryEntry, validateState } from './state.js';
+import {
+  uid,
+  createArea,
+  addHistoryEntry,
+  addPoints,
+  getLevelInfo,
+  addComplianceEntry,
+  POINTS_REWARD,
+  validateState
+} from './state.js';
 
 export function createUI({ getState, commitState, applyTheme }) {
   const els = {
@@ -21,7 +33,9 @@ export function createUI({ getState, commitState, applyTheme }) {
     historyModal: document.getElementById('history-modal'),
     historyList: document.getElementById('history-list'),
     historyCount: document.getElementById('history-count'),
+    historyFilterBar: document.getElementById('history-filter-bar'),
     clearHistoryBtn: document.getElementById('clear-history-btn'),
+    topbarLevelBtn: document.getElementById('topbar-level-btn'),
     settingsModal: document.getElementById('settings-modal'),
     importFeedback: document.getElementById('import-feedback')
   };
@@ -29,6 +43,63 @@ export function createUI({ getState, commitState, applyTheme }) {
   let saveTimer = null;
   let clearHistoryConfirm = false;
   let showQuarterConfig = false;
+  let historyTab = 'compliance';
+  let complianceFilter = 'all';
+
+  function renderHeaderLevel() {
+    if (!els.topbarLevelBtn) return;
+    const info = getLevelInfo(getState().points);
+    els.topbarLevelBtn.textContent = `Nv. ${info.level} · ${info.points} pts`;
+  }
+
+  function stepHabit(area, habit, delta) {
+    const state = getState();
+    const prev = habit.count || 0;
+    const next = Math.min(habit.target, Math.max(0, prev + delta));
+    if (next === prev) return false;
+
+    habit.count = next;
+    habit.periodKey = getPeriodKey(habit.period);
+
+    if (next > prev) {
+      addPoints(state, POINTS_REWARD.habit);
+      if (next === habit.target) {
+        addComplianceEntry(state, {
+          kind: 'habit',
+          status: 'completed',
+          areaName: area.name,
+          title: habit.text,
+          detail: `${habit.count}/${habit.target} · ${formatPeriodKeyLabel(habit.period, habit.periodKey)}`,
+          points: POINTS_REWARD.habit
+        });
+      }
+    } else {
+      addPoints(state, -POINTS_REWARD.habit);
+    }
+
+    renderHeaderLevel();
+    return true;
+  }
+
+  function handleGoalToggle(areaName, goal, kind, checked) {
+    const state = getState();
+    goal.done = checked;
+    const pts = kind === 'quarterly' ? POINTS_REWARD.quarterly : POINTS_REWARD.weekly;
+    if (checked) {
+      addPoints(state, pts);
+      addComplianceEntry(state, {
+        kind,
+        status: 'completed',
+        areaName,
+        title: goal.text,
+        detail: kind === 'quarterly' ? 'Objetivo trimestral completado' : 'Acción semanal completada',
+        points: pts
+      });
+    } else {
+      addPoints(state, -pts);
+    }
+    renderHeaderLevel();
+  }
 
   function showSavedIndicator() {
     if (!els.saveStatus) return;
@@ -187,6 +258,34 @@ export function createUI({ getState, commitState, applyTheme }) {
     quoteCard.append(quoteContent, refreshBtn);
     els.goalsPane.appendChild(quoteCard);
 
+    // 1.5 Tarjeta de Nivel y Puntos Simbólicos
+    const lvl = getLevelInfo(state.points);
+    const levelCard = document.createElement('article');
+    levelCard.className = 'card level-card';
+
+    const lvlHead = document.createElement('div');
+    lvlHead.className = 'level-header';
+
+    const lvlTitle = document.createElement('div');
+    lvlTitle.className = 'level-title';
+    lvlTitle.innerHTML = `<span class="badge badge-accent">Nivel ${lvl.level}</span><span>${lvl.points} pts acumulados</span>`;
+
+    const lvlNext = document.createElement('span');
+    lvlNext.className = 'muted-text';
+    lvlNext.textContent = `Faltan ${lvl.pointsToNext} pts para Nivel ${lvl.level + 1}`;
+
+    lvlHead.append(lvlTitle, lvlNext);
+
+    const track = document.createElement('div');
+    track.className = 'level-progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'level-progress-fill';
+    fill.style.width = `${lvl.progressPct}%`;
+    track.appendChild(fill);
+
+    levelCard.append(lvlHead, track);
+    els.goalsPane.appendChild(levelCard);
+
     // 2. Barra de tiempo (trimestre y semana ISO-8601)
     const qInfo = getQuarterInfo(state.customQuarterEnd);
     const wInfo = getISOWeekInfo();
@@ -300,10 +399,19 @@ export function createUI({ getState, commitState, applyTheme }) {
           cb.className = 'goal-checkbox';
           cb.checked = g.done;
           cb.addEventListener('change', () => {
-            g.done = cb.checked;
+            handleGoalToggle(area.name, g, 'weekly', cb.checked);
             label.classList.toggle('done', g.done);
             wLabel.textContent = `Semanales (${area.weeklyGoals.filter((x) => x.done).length}/${area.weeklyGoals.length})`;
             persist(false);
+            // Actualizar barra de nivel en General
+            const fillEl = els.goalsPane.querySelector('.level-progress-fill');
+            const lvlCard = els.goalsPane.querySelector('.level-card');
+            if (fillEl && lvlCard) {
+              const info = getLevelInfo(state.points);
+              lvlCard.querySelector('.level-title').innerHTML = `<span class="badge badge-accent">Nivel ${info.level}</span><span>${info.points} pts acumulados</span>`;
+              lvlCard.querySelector('.muted-text').textContent = `Faltan ${info.pointsToNext} pts para Nivel ${info.level + 1}`;
+              fillEl.style.width = `${info.progressPct}%`;
+            }
           });
 
           const span = document.createElement('span');
@@ -316,6 +424,91 @@ export function createUI({ getState, commitState, applyTheme }) {
         wWrap.appendChild(ul);
       }
       card.appendChild(wWrap);
+
+      // Hábitos recurrentes (interactivos desde General)
+      const habits = Array.isArray(area.habits) ? area.habits : [];
+      const hWrap = document.createElement('div');
+      const hLabel = document.createElement('div');
+      hLabel.className = 'summary-section-label';
+      hLabel.textContent = `Hábitos (${habits.filter((h) => h.count >= h.target).length}/${habits.length})`;
+      hWrap.appendChild(hLabel);
+
+      if (habits.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'muted-text';
+        empty.style.margin = '0';
+        empty.textContent = 'Sin hábitos configurados.';
+        hWrap.appendChild(empty);
+      } else {
+        const hList = document.createElement('div');
+        hList.className = 'summary-goals-list';
+        habits.forEach((h) => {
+          const row = document.createElement('div');
+          row.className = `summary-habit-row${h.count >= h.target ? ' done' : ''}`;
+
+          const lbl = document.createElement('span');
+          lbl.className = 'summary-habit-label';
+          lbl.textContent = `${h.text} (${h.target}/${getPeriodShortName(h.period)})`;
+          lbl.title = h.text;
+
+          const ctrls = document.createElement('div');
+          ctrls.className = 'habit-controls';
+
+          const counter = document.createElement('span');
+          counter.className = 'habit-counter';
+          counter.textContent = `${h.count}/${h.target}`;
+
+          const minusBtn = document.createElement('button');
+          minusBtn.type = 'button';
+          minusBtn.className = 'habit-step-btn';
+          minusBtn.textContent = '−';
+          minusBtn.disabled = h.count <= 0;
+          minusBtn.setAttribute('aria-label', `Deshacer avance en ${h.text}`);
+
+          const plusBtn = document.createElement('button');
+          plusBtn.type = 'button';
+          plusBtn.className = 'habit-step-btn primary';
+          plusBtn.textContent = h.target === 1 ? '✓' : '+1';
+          plusBtn.disabled = h.count >= h.target;
+          plusBtn.setAttribute('aria-label', `Sumar avance en ${h.text}`);
+
+          const syncRow = () => {
+            row.classList.toggle('done', h.count >= h.target);
+            counter.textContent = `${h.count}/${h.target}`;
+            minusBtn.disabled = h.count <= 0;
+            plusBtn.disabled = h.count >= h.target;
+            hLabel.textContent = `Hábitos (${habits.filter((x) => x.count >= x.target).length}/${habits.length})`;
+            const fillEl = els.goalsPane.querySelector('.level-progress-fill');
+            const lvlCard = els.goalsPane.querySelector('.level-card');
+            if (fillEl && lvlCard) {
+              const info = getLevelInfo(state.points);
+              lvlCard.querySelector('.level-title').innerHTML = `<span class="badge badge-accent">Nivel ${info.level}</span><span>${info.points} pts acumulados</span>`;
+              lvlCard.querySelector('.muted-text').textContent = `Faltan ${info.pointsToNext} pts para Nivel ${info.level + 1}`;
+              fillEl.style.width = `${info.progressPct}%`;
+            }
+          };
+
+          minusBtn.addEventListener('click', () => {
+            if (stepHabit(area, h, -1)) {
+              syncRow();
+              persist(false);
+            }
+          });
+
+          plusBtn.addEventListener('click', () => {
+            if (stepHabit(area, h, 1)) {
+              syncRow();
+              persist(false);
+            }
+          });
+
+          ctrls.append(minusBtn, counter, plusBtn);
+          row.append(lbl, ctrls);
+          hList.appendChild(row);
+        });
+        hWrap.appendChild(hList);
+      }
+      card.appendChild(hWrap);
 
       const footer = document.createElement('div');
       footer.className = 'summary-card-footer';
@@ -480,7 +673,13 @@ export function createUI({ getState, commitState, applyTheme }) {
     }
 
     qCard.appendChild(
-      buildGoalListSection(area.quarterlyGoals, 'Agregar objetivo trimestral…', () => persist(true), () => persist(false))
+      buildGoalListSection(
+        area.quarterlyGoals,
+        'Agregar objetivo trimestral…',
+        () => persist(true),
+        () => persist(false),
+        (goal, checked) => handleGoalToggle(area.name, goal, 'quarterly', checked)
+      )
     );
     els.goalsPane.appendChild(qCard);
 
@@ -508,12 +707,198 @@ export function createUI({ getState, commitState, applyTheme }) {
     wCard.appendChild(wHint);
 
     wCard.appendChild(
-      buildGoalListSection(area.weeklyGoals, 'Agregar acción semanal…', () => persist(true), () => persist(false))
+      buildGoalListSection(
+        area.weeklyGoals,
+        'Agregar acción semanal…',
+        () => persist(true),
+        () => persist(false),
+        (goal, checked) => handleGoalToggle(area.name, goal, 'weekly', checked)
+      )
     );
     els.goalsPane.appendChild(wCard);
+
+    // 4. Hábitos recurrentes por período
+    els.goalsPane.appendChild(buildHabitsCard(area));
   }
 
-  function buildGoalListSection(goalsArray, placeholder, onStructuralChange, onToggleOnly) {
+  function buildHabitsCard(area) {
+    if (!Array.isArray(area.habits)) area.habits = [];
+
+    const hCard = document.createElement('article');
+    hCard.className = 'card';
+
+    const hHead = document.createElement('div');
+    hHead.className = 'card-header';
+    const hTitle = document.createElement('h2');
+    hTitle.className = 'card-title';
+    hTitle.textContent = `Hábitos (${area.habits.filter((h) => h.count >= h.target).length}/${area.habits.length})`;
+
+    const hBadge = document.createElement('span');
+    hBadge.className = 'badge';
+    hBadge.textContent = 'Se reinician por período';
+    hHead.append(hTitle, hBadge);
+    hCard.appendChild(hHead);
+
+    const hHint = document.createElement('p');
+    hHint.className = 'muted-text';
+    hHint.style.margin = '0 0 0.75rem';
+    hHint.textContent = 'Actividades repetitivas por día, semana o mes. Se destildan automáticamente al iniciar un nuevo período (+10 pts por avance).';
+    hCard.appendChild(hHint);
+
+    const ul = document.createElement('ul');
+    ul.className = 'habit-list';
+
+    area.habits.forEach((habit, idx) => {
+      const li = document.createElement('li');
+      li.className = `habit-item${habit.count >= habit.target ? ' habit-done' : ''}`;
+
+      const info = document.createElement('div');
+      info.className = 'habit-info';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'habit-name';
+      nameEl.textContent = habit.text;
+      nameEl.title = 'Haz clic para editar nombre';
+      nameEl.addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'input-field';
+        input.value = habit.text;
+        let cancelled = false;
+        const commit = () => {
+          if (cancelled) return;
+          const trimmed = input.value.trim();
+          if (trimmed) habit.text = trimmed;
+          persist(true);
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            input.blur();
+          } else if (e.key === 'Escape') {
+            cancelled = true;
+            renderGoalsPane();
+          }
+        });
+        input.addEventListener('blur', commit);
+        info.innerHTML = '';
+        info.appendChild(input);
+        input.focus();
+      });
+
+      const freqEl = document.createElement('div');
+      freqEl.className = 'habit-freq-badge';
+      const timesLabel = habit.target === 1 ? '1 vez' : `${habit.target} veces`;
+      freqEl.textContent = `${timesLabel} por ${getPeriodShortName(habit.period)}`;
+
+      info.append(nameEl, freqEl);
+
+      const ctrls = document.createElement('div');
+      ctrls.className = 'habit-controls';
+
+      const minusBtn = document.createElement('button');
+      minusBtn.type = 'button';
+      minusBtn.className = 'habit-step-btn';
+      minusBtn.textContent = '−';
+      minusBtn.disabled = habit.count <= 0;
+      minusBtn.setAttribute('aria-label', `Deshacer avance en ${habit.text}`);
+
+      const counter = document.createElement('span');
+      counter.className = 'habit-counter';
+      counter.textContent = `${habit.count}/${habit.target}`;
+
+      const plusBtn = document.createElement('button');
+      plusBtn.type = 'button';
+      plusBtn.className = 'habit-step-btn primary';
+      plusBtn.textContent = habit.target === 1 ? '✓' : '+1';
+      plusBtn.disabled = habit.count >= habit.target;
+      plusBtn.setAttribute('aria-label', `Sumar avance en ${habit.text}`);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'goal-delete-btn';
+      delBtn.textContent = '✕';
+      delBtn.setAttribute('aria-label', `Eliminar hábito ${habit.text}`);
+
+      minusBtn.addEventListener('click', () => {
+        if (stepHabit(area, habit, -1)) persist(true);
+      });
+      plusBtn.addEventListener('click', () => {
+        if (stepHabit(area, habit, 1)) persist(true);
+      });
+      delBtn.addEventListener('click', () => {
+        area.habits.splice(idx, 1);
+        persist(true);
+      });
+
+      ctrls.append(minusBtn, counter, plusBtn, delBtn);
+      li.append(info, ctrls);
+      ul.appendChild(li);
+    });
+
+    hCard.appendChild(ul);
+
+    // Formulario para agregar hábito con frecuencia
+    const form = document.createElement('form');
+    form.className = 'habit-form';
+
+    const textInput = document.createElement('input');
+    textInput.type = 'text';
+    textInput.className = 'input-field';
+    textInput.placeholder = 'Nuevo hábito (ej. Meditar 10 min, Entrenar…)';
+
+    const row2 = document.createElement('div');
+    row2.className = 'habit-form-row';
+
+    const countInput = document.createElement('input');
+    countInput.type = 'number';
+    countInput.className = 'input-field habit-num-input';
+    countInput.min = '1';
+    countInput.max = '31';
+    countInput.value = '1';
+    countInput.setAttribute('aria-label', 'Cantidad de veces por período');
+
+    const periodSelect = document.createElement('select');
+    periodSelect.className = 'input-field habit-period-select';
+    periodSelect.setAttribute('aria-label', 'Período de repetición');
+    periodSelect.innerHTML = `
+      <option value="day">vez/veces por día</option>
+      <option value="week">vez/veces por semana</option>
+      <option value="month">vez/veces por mes</option>
+    `;
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'submit';
+    addBtn.className = 'btn-primary';
+    addBtn.textContent = 'Agregar';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = textInput.value.trim();
+      if (!text) return;
+      const period = periodSelect.value === 'week' || periodSelect.value === 'month' ? periodSelect.value : 'day';
+      const target = Math.min(31, Math.max(1, Math.round(Number(countInput.value) || 1)));
+      area.habits.push({
+        id: uid('hab'),
+        text,
+        period,
+        target,
+        count: 0,
+        periodKey: getPeriodKey(period)
+      });
+      textInput.value = '';
+      countInput.value = '1';
+      persist(true);
+    });
+
+    row2.append(countInput, periodSelect, addBtn);
+    form.append(textInput, row2);
+    hCard.appendChild(form);
+
+    return hCard;
+  }
+
+  function buildGoalListSection(goalsArray, placeholder, onStructuralChange, onToggleOnly, onCheckChange = null) {
     const frag = document.createDocumentFragment();
     const ul = document.createElement('ul');
     ul.className = 'goal-list';
@@ -528,7 +913,11 @@ export function createUI({ getState, commitState, applyTheme }) {
       cb.checked = goal.done;
       cb.setAttribute('aria-label', `Marcar "${goal.text}"`);
       cb.addEventListener('change', () => {
-        goal.done = cb.checked;
+        if (onCheckChange) {
+          onCheckChange(goal, cb.checked);
+        } else {
+          goal.done = cb.checked;
+        }
         li.classList.toggle('done', goal.done);
         onToggleOnly();
       });
@@ -948,8 +1337,80 @@ export function createUI({ getState, commitState, applyTheme }) {
     const state = getState();
     clearHistoryConfirm = false;
     els.clearHistoryBtn.textContent = 'Vaciar historial';
-    els.historyCount.textContent = `${state.history.length} ${state.history.length === 1 ? 'registro' : 'registros'}`;
     els.historyList.innerHTML = '';
+
+    document.querySelectorAll('.modal-tab-btn').forEach((btn) => {
+      const active = btn.dataset.historyTab === historyTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    if (els.historyFilterBar) {
+      els.historyFilterBar.classList.toggle('hidden', historyTab !== 'compliance');
+    }
+
+    if (historyTab === 'compliance') {
+      const allEntries = Array.isArray(state.complianceHistory) ? state.complianceHistory : [];
+      const filtered = allEntries.filter((e) => {
+        if (complianceFilter === 'completed') return e.status === 'completed';
+        if (complianceFilter === 'incomplete') return e.status === 'missed' || e.status === 'partial';
+        return true;
+      });
+
+      els.historyCount.textContent = `${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}`;
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'muted-text';
+        empty.textContent = 'Aún no hay registros de cumplimiento en esta categoría. Completa metas o hábitos para ver tu progreso.';
+        els.historyList.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((entry) => {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+
+        const info = document.createElement('div');
+        info.className = 'history-item-info';
+
+        const statusLabel =
+          entry.status === 'completed' ? 'Cumplido' : entry.status === 'partial' ? 'Parcial' : 'No cumplido';
+
+        const title = document.createElement('div');
+        title.className = 'history-item-title';
+        title.innerHTML = `<span class="compliance-badge ${entry.status}">${statusLabel}</span>${escapeHtmlText(entry.title)}${entry.points > 0 ? `<span class="points-chip">+${entry.points} pts</span>` : ''}`;
+
+        const detail = document.createElement('div');
+        detail.className = 'history-item-detail';
+        detail.textContent = `${entry.areaName ? entry.areaName + ' · ' : ''}${entry.detail}`;
+
+        const time = document.createElement('div');
+        time.className = 'history-item-time';
+        time.textContent = formatDateTime(entry.timestamp);
+
+        info.append(title, detail, time);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'goal-delete-btn';
+        delBtn.title = 'Eliminar registro';
+        delBtn.setAttribute('aria-label', 'Eliminar registro');
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', () => {
+          const realIdx = state.complianceHistory.indexOf(entry);
+          if (realIdx !== -1) state.complianceHistory.splice(realIdx, 1);
+          persist(false);
+          renderHistoryModal();
+        });
+
+        item.append(info, delBtn);
+        els.historyList.appendChild(item);
+      });
+      return;
+    }
+
+    els.historyCount.textContent = `${state.history.length} ${state.history.length === 1 ? 'registro' : 'registros'}`;
 
     if (state.history.length === 0) {
       const empty = document.createElement('p');
@@ -997,15 +1458,45 @@ export function createUI({ getState, commitState, applyTheme }) {
     });
   }
 
+  function escapeHtmlText(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+  }
+
+  // Enlazar pestañas y filtros del modal de Historial
+  document.querySelectorAll('.modal-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      historyTab = btn.dataset.historyTab;
+      renderHistoryModal();
+    });
+  });
+
+  document.querySelectorAll('[data-compliance-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      complianceFilter = btn.dataset.complianceFilter;
+      document.querySelectorAll('[data-compliance-filter]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderHistoryModal();
+    });
+  });
+
   function handleClearHistory() {
     const state = getState();
-    if (state.history.length === 0) return;
+    const list = historyTab === 'compliance' ? state.complianceHistory : state.history;
+    if (!list || list.length === 0) return;
     if (!clearHistoryConfirm) {
       clearHistoryConfirm = true;
       els.clearHistoryBtn.textContent = '¿Confirmar vaciado?';
       return;
     }
-    state.history = [];
+    if (historyTab === 'compliance') {
+      state.complianceHistory = [];
+    } else {
+      state.history = [];
+    }
     clearHistoryConfirm = false;
     persist(false);
     renderHistoryModal();
@@ -1064,6 +1555,7 @@ export function createUI({ getState, commitState, applyTheme }) {
 
   function renderAll() {
     renderHeaderDate();
+    renderHeaderLevel();
     renderTabs();
     renderGoalsPane();
     renderWheelPane();
