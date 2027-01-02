@@ -1131,6 +1131,293 @@ body {
 }
 
 /* ==========================================================================
+   Nivel, Puntos, Hábitos e Historial de Cumplimiento
+   ========================================================================== */
+.level-pill-btn {
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.level-pill-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.level-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.level-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.level-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.level-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 100%);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.habit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.habit-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  min-height: 46px;
+  border-radius: 10px;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.habit-item.habit-done {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.habit-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.habit-name {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.habit-item.habit-done .habit-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.habit-freq-badge {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.habit-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.habit-counter {
+  min-width: 2.6rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.habit-item.habit-done .habit-counter {
+  color: var(--accent);
+}
+
+.habit-step-btn {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.habit-step-btn.primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.habit-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.habit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.habit-form-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.habit-num-input {
+  width: 78px;
+  flex-shrink: 0;
+}
+
+.habit-period-select {
+  flex: 1;
+  min-width: 120px;
+}
+
+.summary-habit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 36px;
+  font-size: 0.85rem;
+}
+
+.summary-habit-row.done .summary-habit-label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.summary-habit-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface-elevated);
+}
+
+.modal-tab-btn {
+  min-height: 42px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background-color: var(--surface);
+}
+
+.modal-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.filter-chip {
+  min-height: 32px;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-chip.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.compliance-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  margin-right: 0.35rem;
+}
+
+.compliance-badge.completed {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.compliance-badge.partial {
+  background-color: rgba(251, 191, 36, 0.16);
+  color: #FBBF24;
+}
+
+.compliance-badge.missed {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.points-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-left: 0.35rem;
+}
+
+/* ==========================================================================
    Desktop & iPad Landscape Breakpoint (>= 960px)
    ========================================================================== */
 @media (min-width: 960px) {
