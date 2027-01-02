@@ -66,6 +66,7 @@
         </div>
 
         <div class="topbar-controls">
+          <button type="button" id="topbar-level-btn" class="level-pill-btn" title="Ver tu nivel y progreso en General">Nv. 1 · 0 pts</button>
           <span id="save-status" class="save-status" role="status" aria-live="polite">Guardado</span>
 
           <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Cambiar tema" title="Cambiar tema">
@@ -121,8 +122,17 @@
   <div id="history-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="history-modal-title">Historial de Áreas y Puntuaciones</h2>
+        <h2 id="history-modal-title">Historial</h2>
         <button type="button" class="icon-btn modal-close-btn" data-close-modal="history-modal" aria-label="Cerrar historial">✕</button>
+      </div>
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="modal-tab-btn active" data-history-tab="compliance" role="tab" aria-selected="true">Cumplimiento</button>
+        <button type="button" class="modal-tab-btn" data-history-tab="areas" role="tab" aria-selected="false">Áreas y niveles</button>
+      </div>
+      <div id="history-filter-bar" class="modal-filter-bar">
+        <button type="button" class="filter-chip active" data-compliance-filter="all">Todos</button>
+        <button type="button" class="filter-chip" data-compliance-filter="completed">Cumplidos</button>
+        <button type="button" class="filter-chip" data-compliance-filter="incomplete">No cumplidos / Parciales</button>
       </div>
       <div class="modal-toolbar">
         <span id="history-count" class="muted-text">0 registros</span>
