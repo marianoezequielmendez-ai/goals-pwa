@@ -1,7 +1,10 @@
-import { loadState, saveState } from './state.js';
+import { loadState, saveState, rolloverHabits } from './state.js';
 import { createUI } from './ui.js';
 
 let state = loadState();
+if (rolloverHabits(state)) {
+  saveState(state);
+}
 
 function applyTheme(theme) {
   const normalized = theme === 'light' ? 'light' : 'dark';
@@ -26,6 +29,10 @@ function toggleTheme() {
 
 function bindGlobalEvents() {
   document.getElementById('logo-btn')?.addEventListener('click', () => {
+    ui.setActiveTab('general');
+  });
+
+  document.getElementById('topbar-level-btn')?.addEventListener('click', () => {
     ui.setActiveTab('general');
   });
 
@@ -82,6 +89,13 @@ function bindGlobalEvents() {
     btn.addEventListener('click', () => {
       ui.setMobilePane(btn.dataset.mobilePane);
     });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && rolloverHabits(state)) {
+      saveState(state);
+      ui.renderAll();
+    }
   });
 }
 
