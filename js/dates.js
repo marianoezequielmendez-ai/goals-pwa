@@ -29,7 +29,42 @@ export function getISOWeekInfo(date = new Date()) {
   const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
   const weekNumber = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
   const daysUntilSunday = 7 - dayNum;
-  return { weekNumber, daysUntilSunday };
+  return { weekNumber, isoYear: utc.getUTCFullYear(), daysUntilSunday };
+}
+
+export function getPeriodKey(period, date = new Date()) {
+  if (period === 'week') {
+    const { weekNumber, isoYear } = getISOWeekInfo(date);
+    return `${isoYear}-W${String(weekNumber).padStart(2, '0')}`;
+  }
+  if (period === 'month') {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+  return getLocalDateKey(date);
+}
+
+export function getPeriodShortName(period) {
+  if (period === 'week') return 'semana';
+  if (period === 'month') return 'mes';
+  return 'día';
+}
+
+export function formatPeriodKeyLabel(period, periodKey) {
+  if (!periodKey) return '';
+  if (period === 'week') {
+    const [y, w] = periodKey.split('-W');
+    return `Semana ${w} (${y})`;
+  }
+  if (period === 'month') {
+    const [y, m] = periodKey.split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1, 1);
+    return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(d);
+  }
+  const [y, m, d] = periodKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }).format(dt);
 }
 
 /**
